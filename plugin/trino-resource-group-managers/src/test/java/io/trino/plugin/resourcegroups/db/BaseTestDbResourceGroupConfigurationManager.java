@@ -128,8 +128,7 @@ public abstract class BaseTestDbResourceGroupConfigurationManager
                 .isInstanceOfSatisfying(UnableToExecuteStatementException.class, ex ->
                         assertThat(ex.getCause())
                                 .isInstanceOfSatisfying(SQLException.class, cause ->
-                                        // 23505 = unique_violation
-                                        assertThat(cause.getSQLState()).isEqualTo("23505")));
+                                        assertThat(database.isUniqueViolation(cause)).isTrue()));
         dao.insertSelector(1, 1, null, null, null, null, null, null, null, null, null);
     }
 
@@ -144,8 +143,7 @@ public abstract class BaseTestDbResourceGroupConfigurationManager
                 .isInstanceOfSatisfying(UnableToExecuteStatementException.class, ex ->
                         assertThat(ex.getCause())
                                 .isInstanceOfSatisfying(SQLException.class, cause ->
-                                        // 23505 = unique_violation
-                                        assertThat(cause.getSQLState()).isEqualTo("23505")));
+                                        assertThat(database.isUniqueViolation(cause)).isTrue()));
         dao.insertSelector(2, 2, null, null, null, null, null, null, null, null, null);
     }
 

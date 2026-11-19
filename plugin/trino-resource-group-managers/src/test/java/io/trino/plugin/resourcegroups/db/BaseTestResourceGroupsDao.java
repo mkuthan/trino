@@ -242,7 +242,8 @@ public abstract class BaseTestResourceGroupsDao
     @Test
     public void testGlobalResourceGroupProperties()
     {
-        TestingResourceGroupsDao dao = createDatabase().getDao();
+        TestingResourceGroupsDatabase database = createDatabase();
+        TestingResourceGroupsDao dao = database.getDao();
         dao.insertResourceGroupsGlobalProperties("cpu_quota_period", "1h");
         dao.insertResourceGroupsGlobalProperties("physical_data_scan_quota_period", "1h");
         ResourceGroupGlobalProperties globalProperties = ResourceGroupGlobalProperties.builder()
@@ -255,14 +256,12 @@ public abstract class BaseTestResourceGroupsDao
                 .isInstanceOfSatisfying(UnableToExecuteStatementException.class, ex ->
                         assertThat(ex.getCause())
                                 .isInstanceOfSatisfying(SQLException.class, cause ->
-                                        // 23514 = check_violation
-                                        assertThat(cause.getSQLState()).isEqualTo("23514")));
+                                        assertThat(database.isCheckViolation(cause)).isTrue()));
         assertThatThrownBy(() -> dao.updateResourceGroupsGlobalProperties("invalid_property_name"))
                 .isInstanceOfSatisfying(UnableToExecuteStatementException.class, ex ->
                         assertThat(ex.getCause())
                                 .isInstanceOfSatisfying(SQLException.class, cause ->
-                                        // 23514 = check_violation
-                                        assertThat(cause.getSQLState()).isEqualTo("23514")));
+                                        assertThat(database.isCheckViolation(cause)).isTrue()));
     }
 
     @Test

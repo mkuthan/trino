@@ -17,6 +17,7 @@ import com.google.common.collect.ImmutableMap;
 import org.jdbi.v3.core.Jdbi;
 import org.jdbi.v3.sqlobject.SqlObjectPlugin;
 import org.testcontainers.containers.JdbcDatabaseContainer;
+import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.sql.Connection;
@@ -34,6 +35,7 @@ public final class TestingResourceGroupsDatabase
     private static final AtomicInteger SCHEMA_COUNTER = new AtomicInteger();
     private static final Map<SupportedDatabase, JdbcDatabaseContainer<?>> CONTAINERS = new ConcurrentHashMap<>();
 
+    private final SupportedDatabase databaseType;
     private final JdbcDatabaseContainer<?> container;
     private final String jdbcUrl;
     private final String user;
@@ -41,8 +43,9 @@ public final class TestingResourceGroupsDatabase
     private final Jdbi jdbi;
     private final TestingResourceGroupsDao dao;
 
-    private TestingResourceGroupsDatabase(JdbcDatabaseContainer<?> container, String jdbcUrl, String user, String password)
+    private TestingResourceGroupsDatabase(SupportedDatabase databaseType, JdbcDatabaseContainer<?> container, String jdbcUrl, String user, String password)
     {
+        this.databaseType = requireNonNull(databaseType, "databaseType is null");
         this.container = requireNonNull(container, "container is null");
         this.jdbcUrl = requireNonNull(jdbcUrl, "jdbcUrl is null");
         this.user = requireNonNull(user, "user is null");
@@ -60,19 +63,25 @@ public final class TestingResourceGroupsDatabase
     {
         JdbcDatabaseContainer<?> container = CONTAINERS.computeIfAbsent(databaseType, TestingResourceGroupsDatabase::startContainer);
         String schema = "resource_groups_test_" + SCHEMA_COUNTER.incrementAndGet();
+        String user = container.getUsername();
         String jdbcUrl = switch (databaseType) {
             case POSTGRESQL -> createPostgresqlSchema(container, schema);
-            case MYSQL, ORACLE -> throw new UnsupportedOperationException("Unsupported database: " + databaseType);
+            case MYSQL -> {
+                user = "root";
+                yield createMysqlDatabase(container, schema);
+            }
+            case ORACLE -> throw new UnsupportedOperationException("Unsupported database: " + databaseType);
         };
-        new FlywayDatabaseMigrator(jdbcUrl, container.getUsername(), container.getPassword(), SupportedDatabase.requireSupported(jdbcUrl).getMigrationLocation()).migrate();
-        return new TestingResourceGroupsDatabase(container, jdbcUrl, container.getUsername(), container.getPassword());
+        new FlywayDatabaseMigrator(jdbcUrl, user, container.getPassword(), SupportedDatabase.requireSupported(jdbcUrl).getMigrationLocation()).migrate();
+        return new TestingResourceGroupsDatabase(databaseType, container, jdbcUrl, user, container.getPassword());
     }
 
     private static JdbcDatabaseContainer<?> startContainer(SupportedDatabase databaseType)
     {
         JdbcDatabaseContainer<?> container = switch (databaseType) {
             case POSTGRESQL -> new PostgreSQLContainer("postgres:18");
-            case MYSQL, ORACLE -> throw new UnsupportedOperationException("Unsupported database: " + databaseType);
+            case MYSQL -> new MySQLContainer("mysql:8.0.36");
+            case ORACLE -> throw new UnsupportedOperationException("Unsupported database: " + databaseType);
         };
         container.start();
         return container;
@@ -84,15 +93,45 @@ public final class TestingResourceGroupsDatabase
         return container.getJdbcUrl() + (container.getJdbcUrl().contains("?") ? "&" : "?") + "currentSchema=" + schema;
     }
 
+    // The default MySQL test user can only access the initial database, so databases are created as root
+    private static String createMysqlDatabase(JdbcDatabaseContainer<?> container, String database)
+    {
+        execute(container, "root", "CREATE DATABASE " + database);
+        return container.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + database + "$1");
+    }
+
     private static void execute(JdbcDatabaseContainer<?> container, String sql)
     {
-        try (Connection connection = ClassLoaderAwareConnectionFactory.create(container.getJdbcUrl(), container.getUsername(), container.getPassword()).openConnection();
+        execute(container, container.getUsername(), sql);
+    }
+
+    private static void execute(JdbcDatabaseContainer<?> container, String user, String sql)
+    {
+        try (Connection connection = ClassLoaderAwareConnectionFactory.create(container.getJdbcUrl(), user, container.getPassword()).openConnection();
                 Statement statement = connection.createStatement()) {
             statement.execute(sql);
         }
         catch (SQLException e) {
             throw new RuntimeException("Failed to execute: " + sql, e);
         }
+    }
+
+    public boolean isUniqueViolation(SQLException exception)
+    {
+        return switch (databaseType) {
+            case POSTGRESQL -> exception.getSQLState().equals("23505");
+            case MYSQL -> exception.getErrorCode() == 1062;
+            case ORACLE -> throw new UnsupportedOperationException("Unsupported database: " + databaseType);
+        };
+    }
+
+    public boolean isCheckViolation(SQLException exception)
+    {
+        return switch (databaseType) {
+            case POSTGRESQL -> exception.getSQLState().equals("23514");
+            case MYSQL -> exception.getErrorCode() == 3819;
+            case ORACLE -> throw new UnsupportedOperationException("Unsupported database: " + databaseType);
+        };
     }
 
     public String getJdbcUrl()
