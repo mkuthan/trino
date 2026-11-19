@@ -43,7 +43,7 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-public class TestResourceGroupsDao
+public abstract class BaseTestResourceGroupsDao
 {
     private static final String ENVIRONMENT = "test";
     private static final SelectorResourceEstimate SELECTOR_RESOURCE_ESTIMATE = new SelectorResourceEstimate(
@@ -60,10 +60,12 @@ public class TestResourceGroupsDao
     private static final JsonCodec<List<String>> LIST_STRING_CODEC = listJsonCodec(String.class);
     private static final JsonCodec<SelectorResourceEstimate> SELECTOR_RESOURCE_ESTIMATE_JSON_CODEC = jsonCodec(SelectorResourceEstimate.class);
 
+    protected abstract TestingResourceGroupsDatabase createDatabase();
+
     @Test
     public void testResourceGroups()
     {
-        TestingResourceGroupsDao dao = TestingResourceGroupsDatabase.create().getDao();
+        TestingResourceGroupsDao dao = createDatabase().getDao();
         Map<Long, ResourceGroupSpecBuilder> map = new HashMap<>();
         testResourceGroupInsert(dao, map);
         testResourceGroupUpdate(dao, map);
@@ -99,7 +101,7 @@ public class TestResourceGroupsDao
     @Test
     public void testSelectors()
     {
-        TestingResourceGroupsDao dao = TestingResourceGroupsDatabase.create().getDao();
+        TestingResourceGroupsDao dao = createDatabase().getDao();
         Map<Long, SelectorRecord> map = new HashMap<>();
         testSelectorInsert(dao, map);
         testSelectorUpdate(dao, map);
@@ -240,7 +242,7 @@ public class TestResourceGroupsDao
     @Test
     public void testGlobalResourceGroupProperties()
     {
-        TestingResourceGroupsDao dao = TestingResourceGroupsDatabase.create().getDao();
+        TestingResourceGroupsDao dao = createDatabase().getDao();
         dao.insertResourceGroupsGlobalProperties("cpu_quota_period", "1h");
         dao.insertResourceGroupsGlobalProperties("physical_data_scan_quota_period", "1h");
         ResourceGroupGlobalProperties globalProperties = ResourceGroupGlobalProperties.builder()
@@ -266,7 +268,7 @@ public class TestResourceGroupsDao
     @Test
     public void testExactMatchSelector()
     {
-        TestingResourceGroupsDao dao = TestingResourceGroupsDatabase.create().getDao();
+        TestingResourceGroupsDao dao = createDatabase().getDao();
 
         ResourceGroupId resourceGroupId1 = new ResourceGroupId(ImmutableList.of("global", "test", "user", "insert"));
         ResourceGroupId resourceGroupId2 = new ResourceGroupId(ImmutableList.of("global", "test", "user", "select"));

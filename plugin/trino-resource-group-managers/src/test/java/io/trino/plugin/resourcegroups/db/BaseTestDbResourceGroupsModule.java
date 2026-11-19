@@ -20,8 +20,10 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-public class TestDbResourceGroupsModule
+public abstract class BaseTestDbResourceGroupsModule
 {
+    protected abstract TestingResourceGroupsDatabase createDatabase();
+
     @Test
     public void testCreateMigratorSkipsWhenDisabled()
     {
@@ -35,7 +37,7 @@ public class TestDbResourceGroupsModule
     @Test
     public void testCreateManagerWithProductionWiring()
     {
-        TestingResourceGroupsDatabase database = TestingResourceGroupsDatabase.create();
+        TestingResourceGroupsDatabase database = createDatabase();
         TestingResourceGroupsDao dao = database.getDao();
         dao.insertResourceGroupsGlobalProperties("cpu_quota_period", "1h");
         dao.insertResourceGroupsGlobalProperties("physical_data_scan_quota_period", "1h");

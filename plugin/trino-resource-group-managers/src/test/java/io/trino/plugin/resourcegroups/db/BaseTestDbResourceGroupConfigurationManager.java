@@ -52,16 +52,18 @@ import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-public class TestDbResourceGroupConfigurationManager
+public abstract class BaseTestDbResourceGroupConfigurationManager
 {
     private static final String ENVIRONMENT = "test";
     private static final ResourceEstimates EMPTY_RESOURCE_ESTIMATES = new ResourceEstimates(Optional.empty(), Optional.empty(), Optional.empty());
     private static final String QUERY = "SELECT * FROM tableX";
 
+    protected abstract TestingResourceGroupsDatabase createDatabase();
+
     @Test
     public void testEnvironments()
     {
-        TestingResourceGroupsDatabase database = TestingResourceGroupsDatabase.create();
+        TestingResourceGroupsDatabase database = createDatabase();
         TestingResourceGroupsDao dao = database.getDao();
         String prodEnvironment = "prod";
         String devEnvironment = "dev";
@@ -100,7 +102,7 @@ public class TestDbResourceGroupConfigurationManager
     @Test
     public void testConfiguration()
     {
-        TestingResourceGroupsDatabase database = TestingResourceGroupsDatabase.create();
+        TestingResourceGroupsDatabase database = createDatabase();
         TestingResourceGroupsDao dao = database.getDao();
         dao.insertResourceGroupsGlobalProperties("cpu_quota_period", "1h");
         dao.insertResourceGroupsGlobalProperties("physical_data_scan_quota_period", "1h");
@@ -119,7 +121,7 @@ public class TestDbResourceGroupConfigurationManager
     @Test
     public void testDuplicateRoots()
     {
-        TestingResourceGroupsDatabase database = TestingResourceGroupsDatabase.create();
+        TestingResourceGroupsDatabase database = createDatabase();
         TestingResourceGroupsDao dao = database.getDao();
         dao.insertResourceGroup(1, "global", "1MB", 1000, 100, 100, null, null, null, null, null, null, null, ENVIRONMENT);
         assertThatThrownBy(() -> dao.insertResourceGroup(1, "global", "1MB", 1000, 100, 100, null, null, null, null, null, null, null, ENVIRONMENT))
@@ -134,7 +136,7 @@ public class TestDbResourceGroupConfigurationManager
     @Test
     public void testDuplicateGroups()
     {
-        TestingResourceGroupsDatabase database = TestingResourceGroupsDatabase.create();
+        TestingResourceGroupsDatabase database = createDatabase();
         TestingResourceGroupsDao dao = database.getDao();
         dao.insertResourceGroup(1, "global", "1MB", 1000, 100, 100, null, null, null, null, null, null, null, ENVIRONMENT);
         dao.insertResourceGroup(2, "sub", "1MB", 1000, 100, 100, null, null, null, null, null, null, 1L, ENVIRONMENT);
@@ -150,7 +152,7 @@ public class TestDbResourceGroupConfigurationManager
     @Test
     public void testMissing()
     {
-        TestingResourceGroupsDatabase database = TestingResourceGroupsDatabase.create();
+        TestingResourceGroupsDatabase database = createDatabase();
         TestingResourceGroupsDao dao = database.getDao();
         dao.insertResourceGroup(1, "global", "1MB", 1000, 100, 100, "weighted", null, true, "1h", "1d", null, null, ENVIRONMENT);
         dao.insertResourceGroup(2, "sub", "2MB", 4, 3, 3, null, 5, null, null, null, null, 1L, ENVIRONMENT);
@@ -169,7 +171,7 @@ public class TestDbResourceGroupConfigurationManager
     public void testReconfig()
             throws Exception
     {
-        TestingResourceGroupsDatabase database = TestingResourceGroupsDatabase.create();
+        TestingResourceGroupsDatabase database = createDatabase();
         TestingResourceGroupsDao dao = database.getDao();
         dao.insertResourceGroup(1, "global", "1MB", 1000, 100, 100, "weighted", null, true, "1h", "1d", "1GB", null, ENVIRONMENT);
         dao.insertResourceGroup(2, "sub", "2MB", 4, 3, 3, null, 5, null, null, null, "100MB", 1L, ENVIRONMENT);
@@ -208,7 +210,7 @@ public class TestDbResourceGroupConfigurationManager
     @Test
     public void testExactMatchSelector()
     {
-        TestingResourceGroupsDatabase database = TestingResourceGroupsDatabase.create();
+        TestingResourceGroupsDatabase database = createDatabase();
         TestingResourceGroupsDao dao = database.getDao();
         dao.insertResourceGroup(1, "global", "1MB", 1000, 100, 100, "weighted", null, true, "1h", "1d", null, null, ENVIRONMENT);
         dao.insertResourceGroup(2, "sub", "2MB", 4, 3, 3, null, 5, null, null, null, null, 1L, ENVIRONMENT);
@@ -229,7 +231,7 @@ public class TestDbResourceGroupConfigurationManager
     @Test
     public void testSelectorPriority()
     {
-        TestingResourceGroupsDatabase database = TestingResourceGroupsDatabase.create();
+        TestingResourceGroupsDatabase database = createDatabase();
         TestingResourceGroupsDao dao = database.getDao();
         dao.insertResourceGroup(1, "global", "100%", 100, 100, 100, null, null, null, null, null, null, null, ENVIRONMENT);
 
@@ -268,7 +270,7 @@ public class TestDbResourceGroupConfigurationManager
     @Test
     public void testInvalidConfiguration()
     {
-        TestingResourceGroupsDatabase database = TestingResourceGroupsDatabase.create();
+        TestingResourceGroupsDatabase database = createDatabase();
         TestingResourceGroupsDao dao = database.getDao();
         dao.insertResourceGroup(1, "global", "100%", 100, 100, 100, null, null, null, null, null, null, null, ENVIRONMENT);
 
@@ -284,7 +286,7 @@ public class TestDbResourceGroupConfigurationManager
     @Test
     public void testRefreshInterval()
     {
-        TestingResourceGroupsDatabase database = TestingResourceGroupsDatabase.create();
+        TestingResourceGroupsDatabase database = createDatabase();
         TestingResourceGroupsDao dao = database.getDao();
         dao.insertResourceGroup(1, "global", "100%", 100, 100, 100, null, null, null, null, null, null, null, ENVIRONMENT);
 
@@ -307,7 +309,7 @@ public class TestDbResourceGroupConfigurationManager
     @Test
     public void testMatchByUserGroups()
     {
-        TestingResourceGroupsDatabase database = TestingResourceGroupsDatabase.create();
+        TestingResourceGroupsDatabase database = createDatabase();
         TestingResourceGroupsDao dao = database.getDao();
         dao.insertResourceGroup(1, "group", "100%", 100, 100, 100, null, null, null, null, null, null, null, ENVIRONMENT);
         dao.insertSelector(1, 1, null, "first matching|second matching", null, null, null, null, null, null, null);
@@ -325,7 +327,7 @@ public class TestDbResourceGroupConfigurationManager
     @Test
     public void testMatchByUsersAndGroups()
     {
-        TestingResourceGroupsDatabase database = TestingResourceGroupsDatabase.create();
+        TestingResourceGroupsDatabase database = createDatabase();
         TestingResourceGroupsDao dao = database.getDao();
         dao.insertResourceGroup(1, "group", "100%", 100, 100, 100, null, null, null, null, null, null, null, ENVIRONMENT);
         dao.insertSelector(1, 1, "Matching user", "Matching group", null, null, null, null, null, null, null);
@@ -344,7 +346,7 @@ public class TestDbResourceGroupConfigurationManager
     @Test
     public void testMatchByOriginalUser()
     {
-        TestingResourceGroupsDatabase database = TestingResourceGroupsDatabase.create();
+        TestingResourceGroupsDatabase database = createDatabase();
         TestingResourceGroupsDao dao = database.getDao();
         dao.insertResourceGroup(1, "group", "100%", 100, 100, 100, null, null, null, null, null, null, null, ENVIRONMENT);
         dao.insertSelector(1, 1, null, null, "foo.+", null, null, null, null, null, null);
@@ -363,7 +365,7 @@ public class TestDbResourceGroupConfigurationManager
     @Test
     public void testMatchByAuthenticatedUser()
     {
-        TestingResourceGroupsDatabase database = TestingResourceGroupsDatabase.create();
+        TestingResourceGroupsDatabase database = createDatabase();
         TestingResourceGroupsDao dao = database.getDao();
         dao.insertResourceGroup(1, "group", "100%", 100, 100, 100, null, null, null, null, null, null, null, ENVIRONMENT);
         dao.insertSelector(1, 1, null, null, null, "foo.+", null, null, null, null, null);
@@ -382,7 +384,7 @@ public class TestDbResourceGroupConfigurationManager
     @Test
     public void testMatchByQueryText()
     {
-        TestingResourceGroupsDatabase database = TestingResourceGroupsDatabase.create();
+        TestingResourceGroupsDatabase database = createDatabase();
         TestingResourceGroupsDao dao = database.getDao();
         dao.insertResourceGroup(1, "group", "100%", 100, 100, 100, null, null, null, null, null, null, null, ENVIRONMENT);
         dao.insertSelector(1, 1, null, null, null, null, null, "(?s).+FROM tableX.*", null, null, null);
@@ -413,7 +415,7 @@ public class TestDbResourceGroupConfigurationManager
         // - The 'load' in step 4 doesn't apply C2 to R1 because 'configure' hasn't created a
         //   mapping between T1 and R1 yet, and no subsequent 'load' detects the configuration change for T1.
 
-        TestingResourceGroupsDatabase database = TestingResourceGroupsDatabase.create();
+        TestingResourceGroupsDatabase database = createDatabase();
         TestingResourceGroupsDao dao = database.getDao();
         dao.insertResourceGroup(1, "global", "80%", 10, null, 1, null, null, null, null, null, null, null, ENVIRONMENT);
         dao.insertSelector(1, 1, null, "userGroup", null, null, null, null, null, null, null);

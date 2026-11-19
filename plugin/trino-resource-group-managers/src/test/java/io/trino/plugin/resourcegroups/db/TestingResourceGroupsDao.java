@@ -171,7 +171,7 @@ public interface TestingResourceGroupsDao
     @SqlUpdate(
             """
             INSERT INTO exact_match_source_selectors (environment, source, query_type, update_time, resource_group_id)
-            VALUES (:environment, :source, :query_type, now(), :resourceGroupId)
+            VALUES (:environment, :source, :query_type, CURRENT_TIMESTAMP, :resourceGroupId)
             """)
     void insertExactMatchSelector(
             @Bind("environment") String environment,

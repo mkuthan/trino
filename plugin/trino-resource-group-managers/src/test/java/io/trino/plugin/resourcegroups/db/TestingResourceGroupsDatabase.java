@@ -23,27 +23,27 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static io.trino.plugin.resourcegroups.db.SupportedDatabase.POSTGRESQL;
 import static java.util.Objects.requireNonNull;
 
 public final class TestingResourceGroupsDatabase
 {
     private static final AtomicInteger SCHEMA_COUNTER = new AtomicInteger();
-    private static final JdbcDatabaseContainer<?> CONTAINER = new PostgreSQLContainer("postgres:18");
+    private static final Map<SupportedDatabase, JdbcDatabaseContainer<?>> CONTAINERS = new ConcurrentHashMap<>();
 
-    static {
-        CONTAINER.start();
-    }
-
+    private final JdbcDatabaseContainer<?> container;
     private final String jdbcUrl;
     private final String user;
     private final String password;
     private final Jdbi jdbi;
     private final TestingResourceGroupsDao dao;
 
-    private TestingResourceGroupsDatabase(String jdbcUrl, String user, String password)
+    private TestingResourceGroupsDatabase(JdbcDatabaseContainer<?> container, String jdbcUrl, String user, String password)
     {
+        this.container = requireNonNull(container, "container is null");
         this.jdbcUrl = requireNonNull(jdbcUrl, "jdbcUrl is null");
         this.user = requireNonNull(user, "user is null");
         this.password = requireNonNull(password, "password is null");
@@ -53,18 +53,46 @@ public final class TestingResourceGroupsDatabase
 
     public static TestingResourceGroupsDatabase create()
     {
+        return create(POSTGRESQL);
+    }
+
+    public static TestingResourceGroupsDatabase create(SupportedDatabase databaseType)
+    {
+        JdbcDatabaseContainer<?> container = CONTAINERS.computeIfAbsent(databaseType, TestingResourceGroupsDatabase::startContainer);
         String schema = "resource_groups_test_" + SCHEMA_COUNTER.incrementAndGet();
-        try (Connection connection = ClassLoaderAwareConnectionFactory.create(CONTAINER.getJdbcUrl(), CONTAINER.getUsername(), CONTAINER.getPassword()).openConnection();
+        String jdbcUrl = switch (databaseType) {
+            case POSTGRESQL -> createPostgresqlSchema(container, schema);
+            case MYSQL, ORACLE -> throw new UnsupportedOperationException("Unsupported database: " + databaseType);
+        };
+        new FlywayDatabaseMigrator(jdbcUrl, container.getUsername(), container.getPassword(), SupportedDatabase.requireSupported(jdbcUrl).getMigrationLocation()).migrate();
+        return new TestingResourceGroupsDatabase(container, jdbcUrl, container.getUsername(), container.getPassword());
+    }
+
+    private static JdbcDatabaseContainer<?> startContainer(SupportedDatabase databaseType)
+    {
+        JdbcDatabaseContainer<?> container = switch (databaseType) {
+            case POSTGRESQL -> new PostgreSQLContainer("postgres:18");
+            case MYSQL, ORACLE -> throw new UnsupportedOperationException("Unsupported database: " + databaseType);
+        };
+        container.start();
+        return container;
+    }
+
+    private static String createPostgresqlSchema(JdbcDatabaseContainer<?> container, String schema)
+    {
+        execute(container, "CREATE SCHEMA " + schema);
+        return container.getJdbcUrl() + (container.getJdbcUrl().contains("?") ? "&" : "?") + "currentSchema=" + schema;
+    }
+
+    private static void execute(JdbcDatabaseContainer<?> container, String sql)
+    {
+        try (Connection connection = ClassLoaderAwareConnectionFactory.create(container.getJdbcUrl(), container.getUsername(), container.getPassword()).openConnection();
                 Statement statement = connection.createStatement()) {
-            statement.execute("CREATE SCHEMA " + schema);
+            statement.execute(sql);
         }
         catch (SQLException e) {
-            throw new RuntimeException("Failed to create schema " + schema, e);
+            throw new RuntimeException("Failed to execute: " + sql, e);
         }
-
-        String jdbcUrl = CONTAINER.getJdbcUrl() + (CONTAINER.getJdbcUrl().contains("?") ? "&" : "?") + "currentSchema=" + schema;
-        new FlywayDatabaseMigrator(jdbcUrl, CONTAINER.getUsername(), CONTAINER.getPassword(), SupportedDatabase.requireSupported(jdbcUrl).getMigrationLocation()).migrate();
-        return new TestingResourceGroupsDatabase(jdbcUrl, CONTAINER.getUsername(), CONTAINER.getPassword());
     }
 
     public String getJdbcUrl()
@@ -74,7 +102,7 @@ public final class TestingResourceGroupsDatabase
 
     public String getContainerId()
     {
-        return CONTAINER.getContainerId();
+        return container.getContainerId();
     }
 
     public String getUser()

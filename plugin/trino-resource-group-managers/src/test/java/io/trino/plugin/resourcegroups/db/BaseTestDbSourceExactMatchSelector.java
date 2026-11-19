@@ -30,16 +30,18 @@ import static io.trino.spi.resourcegroups.QueryType.INSERT;
 import static io.trino.spi.resourcegroups.QueryType.SELECT;
 import static org.assertj.core.api.Assertions.assertThat;
 
-public class TestDbSourceExactMatchSelector
+public abstract class BaseTestDbSourceExactMatchSelector
 {
     private static final JsonCodec<ResourceGroupId> CODEC = jsonCodec(ResourceGroupId.class);
     private static final ResourceEstimates EMPTY_RESOURCE_ESTIMATES = new ResourceEstimates(Optional.empty(), Optional.empty(), Optional.empty());
     private static final String QUERY = "select * from table";
-    private final TestingResourceGroupsDao dao = TestingResourceGroupsDatabase.create().getDao();
+
+    protected abstract TestingResourceGroupsDatabase createDatabase();
 
     @Test
     public void testMatch()
     {
+        TestingResourceGroupsDao dao = createDatabase().getDao();
         ResourceGroupId resourceGroupId1 = new ResourceGroupId(ImmutableList.of("global", "test", "user", "insert"));
         ResourceGroupId resourceGroupId2 = new ResourceGroupId(ImmutableList.of("global", "test", "user", "select"));
         dao.insertExactMatchSelector("test", "@test@test_pipeline", INSERT.name(), CODEC.toJson(resourceGroupId1));
