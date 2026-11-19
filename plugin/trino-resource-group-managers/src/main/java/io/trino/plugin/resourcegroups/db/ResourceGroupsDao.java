@@ -52,6 +52,14 @@ public interface ResourceGroupsDao
      * Returns the most specific exact-match selector for a given environment, source and query type.
      * NULL values in the environment and query type fields signify wildcards.
      */
+    default String getExactMatchResourceGroup(String environment, String source, String queryType)
+    {
+        return getExactMatchResourceGroups(environment, source, queryType).stream()
+                .findFirst()
+                .orElse(null);
+    }
+
+    // Row limiting syntax differs between PostgreSQL, MySQL and Oracle, so the most specific row is picked in Java
     @SqlQuery(
             """
             SELECT resource_group_id
@@ -59,10 +67,11 @@ public interface ResourceGroupsDao
             WHERE source = :source
               AND (environment = :environment OR environment IS NULL)
               AND (query_type = :query_type OR query_type IS NULL)
-            ORDER BY environment IS NULL, query_type IS NULL
-            LIMIT 1
+            ORDER BY
+              CASE WHEN environment IS NULL THEN 1 ELSE 0 END,
+              CASE WHEN query_type IS NULL THEN 1 ELSE 0 END
             """)
-    String getExactMatchResourceGroup(
+    List<String> getExactMatchResourceGroups(
             @Bind("environment") String environment,
             @Bind("source") String source,
             @Bind("query_type") String queryType);
